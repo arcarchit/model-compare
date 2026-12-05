@@ -22,7 +22,7 @@ Plan: review on Saturday (about 1.5 h). On Monday you only add the key and run t
   [ ] summary strip shows top judged, fastest, cheapest and the run cost
   [ ] tick "Combined answer" and rerun: the merged box appears above the cards
   [ ] "This one's best" turns green; the "Your votes so far" panel updates
-      (picks, judge's top, agreement %)
+      (picks, judge's top, agreement %); "Start fresh" empties it
   [ ] add a fake model id, e.g. "nope": its card shows an error, the others still finish
   [ ] narrow window: cards stack into one column
   Anything off -> note it; it's a one-file fix in app/static/index.html
@@ -85,4 +85,8 @@ Dec 5:
 - stats panel on the page: your picks per model, judge's top per model,
   agreement %, avg score / time / cost
 - docs/WALKTHROUGH.md + scripts/trace_compare.py; sample I/O docstrings
+- "Start fresh" button clears all runs and votes
+- DESIGN.md section 3 now one options x criteria table per decision;
+  roadmap adds a measurement paragraph (kappa, bootstrap CIs,
+  Bradley-Terry, NDCG, interleaving)
 ```

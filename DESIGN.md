@@ -36,39 +36,104 @@ All model calls go through DigitalOcean Inference (OpenAI-compatible endpoint, m
 
 ## 3. Key decisions and trade-offs
 
-**Combined view = side-by-side + judge, merge optional.**
-Side-by-side alone is a playground; it leaves the user to do the judging. A merged answer alone hides
-disagreement, adds a call (cost and latency) and can introduce errors none of the models made.
-Disagreement between models is itself useful signal, so the merge keeps a "where they differ" section
-and is off by default.
+Each decision below lists the options, the criteria they were judged on, and the choice.
 
-**Own fan-out rather than a router.** DigitalOcean's Inference Router picks one model per request.
-That serves a different job: it hides the choice, where this feature exposes it. The comparison
-data this feature collects is exactly what a router needs to learn from (see roadmap).
+### 3.1 What the "combined view" shows
 
-**Stream and render as each model arrives.** The slowest model would otherwise set the wait for all.
-Each model has its own timeout; a timeout or error marks that card and keeps the others, and partial
-text is kept.
+| Option | Helps the user decide | Shows where models disagree | Extra cost and wait | Risk of new errors |
+|---|---|---|---|---|
+| A. Side-by-side only | Low: the user does all the judging | Yes, but the user must spot it | None | None |
+| B. One merged answer only | High | No: disagreement is hidden | One more call | Yes: the merge can add mistakes |
+| C. Side-by-side + judge scores | High | Yes | One judge call | Low: the answers are untouched |
 
-**Cost control.** N models means N times the cost. `max_tokens` is capped, the user picks the models,
-and the run's total cost (including the judge) is shown, so the cost of comparing is visible too.
+**Choice: C as the core, B as an optional toggle.** C gives a pick without hiding the evidence. The merge
+stays off by default and keeps a "where the models differ" section, because disagreement is itself a signal.
 
-**Judge design.** LLM judges have known biases: preferring their own family, the first answer shown,
-and longer answers. Mitigations here: the judge is not one of the candidates, answers are anonymised
-and shuffled, the rubric says not to reward length, and the vote log measures judge-vs-human agreement
-(`/api/stats`). I chose pointwise scores (N items, one call) over pairwise comparison (N² pairs);
-pairwise is more reliable for close calls and is the next step for the top two.
+### 3.2 Who calls the models
 
-**Server-side orchestration.** Keeps the API key off the client, lets one place enforce timeouts and
-token caps, and lets us log results.
+| Option | Exposes the model choice | Keeps the API key safe | One place for timeouts, caps, logging |
+|---|---|---|---|
+| A. DO Inference Router | No: it hides the choice | Yes | Partly |
+| B. Browser calls DO directly | Yes | No: key in the browser | No |
+| C. Own fan-out on the server | Yes | Yes | Yes |
 
-**Logging is a product decision, not a default.** Prompts are customer data. In the PoC, logs are local
-SQLite. In the product, logging for improvement would be opt-in with a retention limit, and nothing
-would train on customer prompts without consent.
+**Choice: C.** The Router does a different job (pick one model for you). This feature exists to show the
+choice, and the comparison data it collects is exactly what a router would learn from later (see roadmap).
 
-**Stand-in models.** The app, tests and eval all run without a key on deterministic stand-in models.
-That keeps tests fast and free and makes the demo work offline; the real client is a thin wrapper
-over the OpenAI SDK.
+### 3.3 How answers reach the page
+
+| Option | First words on screen | One slow model blocks the others | Complexity |
+|---|---|---|---|
+| A. Wait for all, return one JSON | After the slowest model | Yes | Lowest |
+| B. Browser polls for progress | Delayed by the poll interval | No | Medium, wasteful |
+| C. Server-Sent Events (one-way stream) | As soon as any model writes | No | Low |
+| D. WebSockets (two-way) | As soon as any model writes | No | Higher: two-way protocol not needed |
+
+**Choice: C.** Data only flows server to browser, so a one-way stream is enough. Each model has its own
+timeout; a failure marks that card and the others carry on, and partial text is kept.
+
+### 3.4 How the judge scores
+
+| Option | Judge calls for N answers | Reliable on close calls | Bias risk |
+|---|---|---|---|
+| A. Pointwise: a 1-5 score per answer | 1 (all answers in one prompt) | Medium | Position and length bias |
+| B. Pairwise: "is X or Y better?" | N(N-1)/2, twice to swap order | High | Lower once order is swapped |
+| C. Listwise: rank all answers | 1 | Medium | Position bias |
+
+**Choice: A for now, B for the top two later.** Pointwise gives a score the page can show and the stats
+can average, in one call. Bias is reduced by using a judge from outside the candidates, anonymising and
+shuffling the answers, a rubric that says not to reward length, and checking the judge against your votes.
+
+### 3.5 Which model judges
+
+| Option | Self-preference bias | Cost |
+|---|---|---|
+| A. One of the candidates | High: models favour their own family | Same |
+| B. A separate, strong model | Low | One strong-model call per run |
+
+**Choice: B** (a Claude model, which is not among the candidates).
+
+### 3.6 Web framework
+
+| Option | Async built in (many model calls at once) | Streaming responses | Request checking from type hints | Weight |
+|---|---|---|---|---|
+| A. Flask | Limited | Possible, clumsy with async | No | Light |
+| B. Django | Partial | Possible | No | Heavy: ORM, admin, templates unused |
+| C. FastAPI | Yes | Yes (StreamingResponse) | Yes (Pydantic) | Light |
+
+**Choice: C.** The core of the app is waiting on several network calls at once, which is what async
+frameworks are for.
+
+### 3.7 Where runs and votes are stored
+
+| Option | Setup | Fits a single-user demo | Fits production |
+|---|---|---|---|
+| A. Nothing stored | None | No: no votes or stats | No |
+| B. SQLite file | None | Yes | No: one writer, one machine |
+| C. Postgres | A server to run | Overkill | Yes |
+
+**Choice: B for the PoC, C in the product.** The table layout carries over unchanged.
+
+### 3.8 How the code runs without a key
+
+| Option | Free and fast | Works offline | Tests real API quirks |
+|---|---|---|---|
+| A. Always call DO | No | No | Yes |
+| B. Recorded real responses | Yes | Yes | Partly, needs a key once |
+| C. Stand-in models in code | Yes | Yes | No |
+
+**Choice: C now, plus one real run with the key.** The stand-ins behave like the API where it matters
+(streaming, token counts, unknown model ids fail, timeouts), and the real client is a thin wrapper over the
+OpenAI SDK, so the swap is small.
+
+### 3.9 Two policies that are not options tables
+
+**Cost control.** Comparing N models costs N times one call. `max_tokens` is capped, the user picks the
+models, and the page shows the run's total cost including the judge, so the cost of comparing is visible.
+
+**Logging is a product decision.** Prompts are customer data. In the PoC, logs are local SQLite. In the
+product, logging for improvement would be opt-in with a retention limit, and nothing would train on
+customer prompts without consent.
 
 ## 4. Results
 
@@ -128,6 +193,21 @@ best answers into a smaller fine-tuned model for the customer, using supervised 
 the preference pairs we have collected, and we watch for drift in quality or in the kind of traffic.
 What the customer gets is a setup that keeps getting cheaper and better without any work on their side.
 We would measure the cost per unit of quality over time and how quickly customers adopt a better model.
+
+**How we would know the numbers are real.** Every phase above rests on a measurement, and
+measurement is where most of the risk sits. Three things from search and ranking work carry over
+directly. First, agreement between the judge and people should be reported with Cohen's kappa rather than
+raw agreement. Kappa is the share of agreement beyond what chance alone would give, so two raters who both
+pick "model A" 80% of the time agree often even when neither is paying attention, and kappa corrects for
+that. Second, every win rate and average score should come with a confidence interval, computed by
+bootstrapping, which means resampling the prompts many times and seeing how much the number moves. With 24
+prompts, a five-point gap in win rate is usually inside that interval, and the report should say so instead
+of declaring a winner. Third, pairwise votes can be turned into one ranking with a Bradley-Terry model,
+which gives each model a strength score such that the chance one beats another depends on the gap between
+their scores; this is the idea behind Elo ratings and public model arenas. Once routing is live in Phase 3,
+the router should be judged the way search rankers are: offline with ranking metrics such as NDCG against
+judged labels, and online with interleaving, where answers from two policies are mixed for the same user
+and the user's choices reveal which policy is better with far less traffic than an A/B test needs.
 
 **Why this order.** Each phase creates the labels that the next one learns from. Votes become evaluation
 sets, evaluation sets become training data for the router, and router decisions together with user

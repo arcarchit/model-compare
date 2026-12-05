@@ -93,3 +93,5 @@ def test_store_vote_and_agreement():
     assert set(per) == set(MODELS)
     assert per[top]["wins"] == 1 and per[top]["judge_top"] == 1
     assert all(per[m]["runs"] == 1 and per[m]["avg_latency_ms"] > 0 for m in MODELS)
+    st.reset()
+    assert st.stats()["runs"] == 0 and st.stats()["votes"] == 0

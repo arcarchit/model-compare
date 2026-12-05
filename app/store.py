@@ -70,6 +70,16 @@ class Store:
         self.db.commit()
         return True
 
+    def reset(self) -> None:
+        """Delete every run, result and vote, so the stats panel starts again from zero.
+
+        Input:  nothing
+        Output: None; afterwards stats() returns {"runs": 0, "votes": 0, ...}
+        """
+        for table in ("votes", "results", "runs"):
+            self.db.execute(f"DELETE FROM {table}")
+        self.db.commit()
+
     def stats(self) -> dict:
         """Summary of everything logged so far: the first signal a router would learn from.
 

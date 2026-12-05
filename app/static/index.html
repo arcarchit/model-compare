@@ -67,6 +67,7 @@
   <details class="stats" id="statsBox" open>
     <summary>Your votes so far</summary>
     <div id="stats">No runs yet.</div>
+    <button id="resetBtn">Start fresh</button>
   </details>
 </main>
 <script>
@@ -104,6 +105,12 @@ async function loadStats(){
     `<p>${st.runs} runs, ${st.votes} votes. You picked the judge's top answer in <b>${agree}</b> of voted runs.</p>` +
     `<table><tr><th>Model</th><th>Your picks</th><th>Judge's top</th><th>Avg score</th><th>Avg time</th><th>Avg cost</th><th>Runs</th></tr>${rows}</table>`;
 }
+
+$("resetBtn").onclick = async () => {
+  if (!confirm("Delete all saved runs and votes?")) return;
+  await fetch("/api/reset", {method: "POST"});
+  loadStats();
+};
 
 $("addBtn").onclick = () => { const v = $("addModel").value.trim(); if (v) { addModelChip(v, true); $("addModel").value = ""; } };
 

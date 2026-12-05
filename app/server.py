@@ -116,3 +116,14 @@ def stats():
     """Feeds the "Your votes so far" panel; see Store.stats for the shape.
     """
     return store.stats()
+
+
+@app.post("/api/reset")
+def reset():
+    """Called by "Start fresh" in the stats panel: clears all runs and votes.
+
+    Request: no body
+    Output:  {"ok": true}
+    """
+    store.reset()
+    return {"ok": True}

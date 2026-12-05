@@ -48,7 +48,7 @@ The handler builds the right client with `make_client()` (the real DO client if 
 This is the heart of the app. It is an async generator, which means it hands back events one at a time instead of returning one result at the end.
 
 - **First event:** `{"type": "start", "models": [...], "judge_model": "anthropic-claude-sonnet-5.5"}`
-- It then starts one `_call_one` task per model. Each task puts its chunks into a shared `asyncio.Queue`, and `run_compare` takes them out in arrival order. That is why the trace shows the three models' chunks mixed together.
+- It then starts one `_call_one` task per model. Each task puts its chunks into a shared `asyncio.Queue`, and `run_compare` takes them out in arrival order. That is why, when you run `python -m scripts.trace_compare`, the printed lines show the three models' chunks mixed together rather than one model after another.
 
 ### 3. `_call_one(client, model, prompt, queue)` (app/compare.py)
 

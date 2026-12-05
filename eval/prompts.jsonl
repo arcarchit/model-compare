@@ -1,0 +1,24 @@
+{"id": "p01", "category": "coding", "prompt": "Write a Python function that returns the k most frequent words in a text, ties broken alphabetically."}
+{"id": "p02", "category": "coding", "prompt": "Explain what this SQL does and fix the bug: SELECT user_id, COUNT(*) FROM orders WHERE COUNT(*) > 5 GROUP BY user_id;"}
+{"id": "p03", "category": "coding", "prompt": "In JavaScript, why does [10, 1, 2].sort() return [1, 10, 2]? Show the fix."}
+{"id": "p04", "category": "coding", "prompt": "Write a bash one-liner that finds the 5 largest files under the current directory."}
+{"id": "p05", "category": "coding", "prompt": "What is the time complexity of inserting into a Python dict, and when can it degrade?"}
+{"id": "p06", "category": "coding", "prompt": "Write a thread-safe counter class in Python and explain why the lock is needed."}
+{"id": "p07", "category": "reasoning", "prompt": "A bat and a ball cost $1.10 in total. The bat costs $1.00 more than the ball. How much does the ball cost? Show your reasoning."}
+{"id": "p08", "category": "reasoning", "prompt": "If 3 machines make 3 widgets in 3 minutes, how long do 100 machines take to make 100 widgets?"}
+{"id": "p09", "category": "reasoning", "prompt": "A test for a disease is 99% sensitive and 95% specific. Prevalence is 1%. If someone tests positive, what is the chance they have it?"}
+{"id": "p10", "category": "reasoning", "prompt": "You have two ropes that each take exactly 60 minutes to burn, unevenly. How do you measure 45 minutes?"}
+{"id": "p11", "category": "reasoning", "prompt": "Is the following argument valid? All cats are mammals. Some mammals are black. Therefore some cats are black."}
+{"id": "p12", "category": "reasoning", "prompt": "A train leaves at 9:40 and arrives at 13:15, with a 25 minute stop. How long was it moving?"}
+{"id": "p13", "category": "explain", "prompt": "Explain the difference between precision and recall, with one example where you would favour each."}
+{"id": "p14", "category": "explain", "prompt": "What is retrieval-augmented generation, and when is fine-tuning a better choice?"}
+{"id": "p15", "category": "explain", "prompt": "Explain how HTTPS protects a login form, in plain language."}
+{"id": "p16", "category": "explain", "prompt": "What does a p-value actually mean, and what does it not mean?"}
+{"id": "p17", "category": "explain", "prompt": "Explain the CAP theorem with a concrete example of a system choosing availability."}
+{"id": "p18", "category": "explain", "prompt": "Why do LLMs sometimes make up citations, and how can an application reduce it?"}
+{"id": "p19", "category": "writing", "prompt": "Write a two-sentence product update telling customers a feature is delayed by two weeks, without sounding defensive."}
+{"id": "p20", "category": "writing", "prompt": "Rewrite this to be clearer: 'We are going to be undertaking a process of migration of the database which will be occurring next week.'"}
+{"id": "p21", "category": "writing", "prompt": "Write a short, polite email declining a meeting invite and proposing async updates instead."}
+{"id": "p22", "category": "writing", "prompt": "Give three title options for a blog post about choosing the right LLM for a task."}
+{"id": "p23", "category": "writing", "prompt": "Summarise the trade-off between serverless and dedicated GPU inference in under 80 words."}
+{"id": "p24", "category": "writing", "prompt": "Write release notes (3 bullets) for a feature that lets users compare answers from multiple AI models."}

@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Model Compare</title>
+<style>
+  :root { --bg:#f7f7f8; --card:#fff; --fg:#1b1b1f; --muted:#6b6b76; --line:#e3e3e8; --accent:#0069ff; --good:#16803c; --bad:#b42318; --chip:#eef2ff; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#111114; --card:#1b1b20; --fg:#ececf1; --muted:#9a9aa6; --line:#2c2c34; --accent:#4d94ff; --good:#4ade80; --bad:#f87171; --chip:#1f2540; } }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--fg); }
+  header { padding:16px 20px; border-bottom:1px solid var(--line); display:flex; gap:12px; align-items:baseline; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; }
+  .tag { font-size:12px; padding:2px 8px; border-radius:99px; background:var(--chip); color:var(--accent); }
+  .tag.mock { color:var(--bad); }
+  main { max-width:1400px; margin:0 auto; padding:16px 20px; }
+  textarea { width:100%; min-height:90px; padding:10px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--fg); font:inherit; }
+  .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin:10px 0; }
+  .models label { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:4px 10px; font-size:13px; cursor:pointer; }
+  input[type=text] { padding:5px 8px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--fg); font:inherit; font-size:13px; }
+  button { font:inherit; padding:7px 14px; border-radius:8px; border:1px solid var(--line); background:var(--card); color:var(--fg); cursor:pointer; }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  button:disabled { opacity:.5; cursor:default; }
+  .summary { display:flex; gap:10px; flex-wrap:wrap; margin:12px 0; }
+  .summary div { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:6px 12px; font-size:13px; }
+  .summary b { display:block; font-size:12px; color:var(--muted); font-weight:500; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(300px,1fr)); gap:12px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; display:flex; flex-direction:column; min-height:180px; }
+  .card.top { border-color:var(--good); box-shadow:0 0 0 1px var(--good); }
+  .card h3 { margin:0 0 6px; font-size:14px; display:flex; justify-content:space-between; gap:8px; }
+  .score { font-size:13px; color:var(--good); white-space:nowrap; }
+  .body { white-space:pre-wrap; font-size:14px; flex:1; overflow:auto; max-height:420px; }
+  .meta { font-size:12px; color:var(--muted); border-top:1px solid var(--line); margin-top:8px; padding-top:6px; display:flex; gap:10px; flex-wrap:wrap; }
+  .reason { font-size:12px; color:var(--muted); margin-top:4px; font-style:italic; }
+  .err { color:var(--bad); font-size:13px; }
+  .merged { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; margin-bottom:12px; white-space:pre-wrap; }
+  .merged h3 { margin:0 0 6px; font-size:14px; }
+  .vote { margin-top:8px; align-self:flex-start; font-size:13px; padding:4px 10px; }
+  .vote.chosen { background:var(--good); color:#fff; border-color:var(--good); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Model Compare</h1>
+  <span class="tag" id="mode">loading…</span>
+  <span class="tag" id="judgeTag"></span>
+</header>
+<main>
+  <textarea id="prompt" placeholder="Ask anything. Every selected model answers the same prompt.">Explain the difference between precision and recall, with one example where you would favour each.</textarea>
+  <div class="row models" id="models"></div>
+  <div class="row">
+    <input type="text" id="addModel" list="available" placeholder="add a model id">
+    <datalist id="available"></datalist>
+    <button id="addBtn">Add</button>
+    <label><input type="checkbox" id="judge" checked> Judge scores</label>
+    <label><input type="checkbox" id="merge"> Combined answer</label>
+    <button class="primary" id="go">Compare</button>
+  </div>
+  <div class="summary" id="summary"></div>
+  <div id="mergedBox"></div>
+  <div class="grid" id="grid"></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let runId = null, cards = {}, results = {};
+
+function esc(s){ return String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function fmtMs(x){ return x == null ? "–" : (x >= 1000 ? (x/1000).toFixed(2)+"s" : Math.round(x)+"ms"); }
+function fmtUsd(x){ return x == null ? "price n/a" : "$" + (x < 0.01 ? x.toFixed(5) : x.toFixed(4)); }
+
+function addModelChip(id, checked){
+  if ($("models").querySelector(`input[value="${CSS.escape(id)}"]`)) return;
+  const l = document.createElement("label");
+  l.innerHTML = `<input type="checkbox" value="${esc(id)}" ${checked ? "checked" : ""}> ${esc(id)}`;
+  $("models").appendChild(l);
+}
+
+async function init(){
+  const c = await (await fetch("/api/config")).json();
+  $("mode").textContent = c.mock ? "stand-in models (no API key)" : "DigitalOcean Inference";
+  $("mode").className = "tag" + (c.mock ? " mock" : "");
+  $("judgeTag").textContent = "judge: " + c.judge_model;
+  c.defaults.forEach(m => addModelChip(m, true));
+  c.available.forEach(m => { const o = document.createElement("option"); o.value = m; $("available").appendChild(o); });
+  if (c.error) $("summary").innerHTML = `<div class="err">Could not list models: ${esc(c.error)}</div>`;
+}
+
+$("addBtn").onclick = () => { const v = $("addModel").value.trim(); if (v) { addModelChip(v, true); $("addModel").value = ""; } };
+
+function makeCard(m){
+  const d = document.createElement("div");
+  d.className = "card";
+  d.innerHTML = `<h3><span>${esc(m)}</span><span class="score"></span></h3>
+    <div class="body">…</div><div class="reason"></div>
+    <div class="meta"><span class="ttft">TTFT –</span><span class="lat">total –</span><span class="tok">tokens –</span><span class="cost"></span></div>`;
+  $("grid").appendChild(d);
+  cards[m] = d; d.querySelector(".body").textContent = "";
+  return d;
+}
+
+function summarize(){
+  const ok = Object.values(results).filter(r => r.ok);
+  if (!ok.length) return;
+  const fastest = ok.reduce((a,b) => a.latency_ms < b.latency_ms ? a : b);
+  const priced = ok.filter(r => r.cost_usd != null);
+  const cheapest = priced.length ? priced.reduce((a,b) => a.cost_usd < b.cost_usd ? a : b) : null;
+  const judged = ok.filter(r => r.score != null);
+  const best = judged.length ? judged.reduce((a,b) => a.score >= b.score ? a : b) : null;
+  $("summary").innerHTML =
+    (best ? `<div><b>Top judged</b>${esc(best.model)} (${best.score}/5)</div>` : "") +
+    `<div><b>Fastest</b>${esc(fastest.model)} (${fmtMs(fastest.latency_ms)})</div>` +
+    (cheapest ? `<div><b>Cheapest</b>${esc(cheapest.model)} (${fmtUsd(cheapest.cost_usd)})</div>` : "") +
+    (window.totalCost != null ? `<div><b>This run</b>${fmtUsd(window.totalCost)} incl. judge/merge</div>` : "");
+}
+
+function onEvent(ev){
+  if (ev.type === "start") { ev.models.forEach(makeCard); }
+  else if (ev.type === "delta") { cards[ev.model].querySelector(".body").textContent += ev.text; }
+  else if (ev.type === "done") {
+    const c = cards[ev.model]; results[ev.model] = {...ev, ok:true};
+    c.querySelector(".body").textContent = ev.text;
+    c.querySelector(".ttft").textContent = "TTFT " + fmtMs(ev.ttft_ms);
+    c.querySelector(".lat").textContent = "total " + fmtMs(ev.latency_ms);
+    c.querySelector(".tok").textContent = `${ev.prompt_tokens}→${ev.completion_tokens} tok`;
+    c.querySelector(".cost").textContent = fmtUsd(ev.cost_usd);
+    summarize();
+  }
+  else if (ev.type === "error") {
+    results[ev.model] = {model: ev.model, ok:false};
+    cards[ev.model].querySelector(".body").innerHTML = `<span class="err">${esc(ev.error)}</span>`;
+  }
+  else if (ev.type === "judge") {
+    for (const [m, s] of Object.entries(ev.scores)) {
+      results[m].score = s.score;
+      cards[m].querySelector(".score").textContent = `★ ${s.score}/5`;
+      cards[m].querySelector(".reason").textContent = s.reason;
+    }
+    if (ev.ranking.length) cards[ev.ranking[0]].classList.add("top");
+    summarize();
+  }
+  else if (ev.type === "merge") {
+    $("mergedBox").innerHTML = `<div class="merged"><h3>Combined answer</h3></div>`;
+    $("mergedBox").firstChild.appendChild(document.createTextNode(ev.text));
+  }
+  else if (ev.type === "judge_error" || ev.type === "merge_error") {
+    $("summary").insertAdjacentHTML("beforeend", `<div class="err">${ev.type.replace("_"," ")}: ${esc(ev.error)}</div>`);
+  }
+  else if (ev.type === "end") {
+    runId = ev.run_id; window.totalCost = ev.total_cost_usd; summarize();
+    for (const [m, c] of Object.entries(cards)) {
+      if (!results[m] || !results[m].ok) continue;
+      const b = document.createElement("button"); b.className = "vote"; b.textContent = "This one's best";
+      b.onclick = async () => {
+        await fetch("/api/vote", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({run_id: runId, best_model: m})});
+        document.querySelectorAll(".vote").forEach(x => x.classList.remove("chosen")); b.classList.add("chosen"); b.textContent = "Picked";
+      };
+      c.appendChild(b);
+    }
+  }
+}
+
+$("go").onclick = async () => {
+  const models = [...$("models").querySelectorAll("input:checked")].map(x => x.value);
+  const prompt = $("prompt").value.trim();
+  if (!models.length || !prompt) return;
+  $("grid").innerHTML = ""; $("summary").innerHTML = ""; $("mergedBox").innerHTML = "";
+  cards = {}; results = {}; window.totalCost = null; $("go").disabled = true;
+  try {
+    const resp = await fetch("/api/compare", {method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({prompt, models, judge: $("judge").checked, merge: $("merge").checked})});
+    const reader = resp.body.getReader(); const dec = new TextDecoder(); let buf = "";
+    while (true) {
+      const {value, done} = await reader.read(); if (done) break;
+      buf += dec.decode(value, {stream:true});
+      let i; while ((i = buf.indexOf("\n\n")) >= 0) {
+        const line = buf.slice(0, i); buf = buf.slice(i + 2);
+        if (line.startsWith("data: ")) onEvent(JSON.parse(line.slice(6)));
+      }
+    }
+  } finally { $("go").disabled = false; }
+};
+init();
+</script>
+</body>
+</html>

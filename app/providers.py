@@ -108,6 +108,9 @@ class MockClient:
         if model in self._fail:
             await asyncio.sleep(0.05)
             raise RuntimeError(f"mock failure for {model}")
+        if model not in self._models:  # like the real API, an unknown id fails
+            await asyncio.sleep(0.05)
+            raise RuntimeError(f"model not found: {model}")
         prompt = messages[-1]["content"]
         text = self._answer(model, prompt)
         rnd = random.Random(_seed("lat", model))

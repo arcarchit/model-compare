@@ -42,6 +42,15 @@ def test_one_failure_does_not_sink_others():
     assert set(res.scores) == {"m-alpha", "m-gamma"}  # failed model is not judged
 
 
+def test_unknown_model_id_errors_like_the_real_api():
+    client = MockClient(MODELS + ["judge-x"], speed=0.05)
+    res = CompareResult(prompt="hi")
+    evs = asyncio.run(collect(run_compare(client, "hi", ["m-alpha", "nope"], settings(), False, False, res)))
+    errs = [e for e in evs if e["type"] == "error"]
+    assert [e["model"] for e in errs] == ["nope"]
+    assert res.results["m-alpha"].ok
+
+
 class SlowClient(MockClient):
     async def stream_chat(self, model, messages, max_tokens):
         yield Delta("partial ")

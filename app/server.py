@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from .compare import CompareResult, run_compare
-from .config import settings
+from .config import PRICES, settings
 from .providers import DOInferenceClient, MockClient
 from .store import Store
 
@@ -23,7 +23,9 @@ STATIC = os.path.join(os.path.dirname(__file__), "static")
 
 def make_client():
     if settings.mock:
-        return MockClient(settings.candidates + [settings.judge_model, settings.merge_model])
+        # stand-ins answer for every model in the price table plus the configured ones
+        known = settings.candidates + [settings.judge_model, settings.merge_model] + list(PRICES)
+        return MockClient(sorted(set(known)))
     return DOInferenceClient(settings.api_key, settings.base_url, settings.timeout_s)
 
 

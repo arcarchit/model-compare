@@ -85,42 +85,56 @@ pairs, and one or two examples where the cheapest model was good enough.
 
 ## 6. Roadmap
 
-If the compare view gets traction, the next steps move the customer from comparing by hand
-to never having to choose. Each phase produces the data the next one needs.
+If the compare view gets traction, the roadmap moves the customer from comparing models by hand to
+never having to choose one. Each phase gives the customer something new, and each phase also produces
+the data that the next phase needs.
 
-```
-PHASE 0  COMPARE (this PoC)
-  side-by-side + judge + merge; votes logged
-  metric: comparisons per user, % of sessions that end in a pick
+**Phase 0: Compare (this PoC).** The customer types one prompt, sees how several models answer it side
+by side, and sees a judge's score, the latency and the cost for each answer. They can also read one
+combined answer that points out where the models disagree. What the customer gets is a quick,
+evidence-based answer to the question "did I pick the right model for this prompt?". We would measure
+success by how many comparisons each customer runs and by the share of sessions that end with the
+customer picking a model.
 
-PHASE 1  COMPARE IN THE PRODUCT
-  compare mode in the console playground; saved and shareable runs;
-  "use this model" -> code snippet with the model id
-  metric: compare -> paid inference conversion
+**Phase 1: Compare inside the product.** The same compare view moves into the DigitalOcean console
+playground, where customers already try models. Runs can be saved and shared with teammates, and a
+"use this model" button gives the customer a ready code snippet with the chosen model id. What the
+customer gets is a comparison that sits where they make the decision, and a one-click path from
+choosing a model to calling it in their own code. The main measure here is how often a comparison
+leads to paid inference on the chosen model.
 
-PHASE 2  EVALUATE ON YOUR DATA
-  upload 50-500 prompts or sample from logs; batch inference across models;
-  rubric + judge (+ optional human review); cost vs quality frontier and a recommendation
-  metric: % of customers who switch model after an eval; $ saved at equal quality
+**Phase 2: Evaluate on your own data.** One prompt is a weak basis for a decision, so in this phase the
+customer uploads a set of 50 to 500 of their own prompts, or lets us sample them from their logs. We
+run every prompt through several models in batch, score the answers with a rubric and a judge (with
+optional human review), and plot quality against cost. What the customer gets is a recommendation
+grounded in their real workload: for example, "this smaller model matches your current model on 92%
+of your prompts at a third of the cost". We would measure the share of customers who switch models
+after an evaluation, and the money they save at the same quality.
 
-PHASE 3  ROUTE AUTOMATICALLY
-  per-request router trained on votes + judge labels: a ranking problem under a cost
-  constraint (or a contextual bandit with exploration); cascades: try a cheap model,
-  escalate when confidence is low; customer policy (max cost, min quality, max latency)
-  metric: quality at equal cost; % traffic routed; regret vs an oracle pick
+**Phase 3: Route automatically.** Instead of choosing one model for all traffic, the customer lets us
+choose a model for each request. The router learns from the votes and judge scores collected in the
+earlier phases. It is a ranking problem under a cost constraint, which can also be framed as a
+contextual bandit that keeps exploring. It can also run cascades, where a cheap model answers first and
+the request moves up to a stronger model only when confidence is low. The customer sets a policy, such
+as a maximum cost, a minimum quality or a maximum latency, and the router respects it. What the customer
+gets is the right model for each request without having to think about it. We would measure quality at
+equal cost, the share of traffic that goes through the router, and the regret against an oracle that
+always picks the best model.
 
-PHASE 4  IMPROVE CONTINUOUSLY
-  shadow-test new models on a sample of customer traffic and alert:
-  "model X now beats your current model on 70% of your prompts at half the cost";
-  distil winning answers into a smaller fine-tuned model (SFT, or DPO on preference pairs);
-  detect drift in quality or traffic mix
-  metric: cost per quality point over time; time to adopt a better model
-```
+**Phase 4: Improve continuously.** New models arrive all the time, so in this phase we test them in the
+background on a sample of the customer's traffic and tell the customer when one is better, for example
+"model X now beats your current model on 70% of your prompts at half the cost". We can also distil the
+best answers into a smaller fine-tuned model for the customer, using supervised fine-tuning or DPO on
+the preference pairs we have collected, and we watch for drift in quality or in the kind of traffic.
+What the customer gets is a setup that keeps getting cheaper and better without any work on their side.
+We would measure the cost per unit of quality over time and how quickly customers adopt a better model.
 
-**Why this order:** votes become eval sets, eval sets become router training data, and router
-decisions plus preferences become fine-tuning pairs. That is the continuous learning loop:
-signals from real use feed evaluation, which feeds optimisation.
+**Why this order.** Each phase creates the labels that the next one learns from. Votes become evaluation
+sets, evaluation sets become training data for the router, and router decisions together with user
+preferences become fine-tuning pairs. That is a continuous learning loop: signals from real use feed
+evaluation, and evaluation feeds optimisation.
 
-**Risks to manage along the way:** judge drift (re-calibrate against human labels on a schedule),
-feedback loops in routing (keep exploration traffic), privacy (opt-in, per-customer isolation),
-and cost of evaluation itself (sample, cache, batch).
+**Risks to manage along the way.** The judge can drift, so it should be re-checked against human labels
+on a schedule. A router can reinforce its own choices, so some traffic should always go to exploration.
+Customer prompts are private, so logging must be opt-in and kept separate per customer. Finally,
+evaluation itself costs money, so it should sample, cache and batch wherever it can.

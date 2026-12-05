@@ -10,7 +10,7 @@ Plan: review on Saturday (about 1.5 h). On Monday you only add the key and run t
   python -m venv .venv && . .venv/bin/activate
   pip install -r requirements.txt
   cp .env.example .env            # leave DO_MODEL_ACCESS_KEY empty
-  pytest -q                       # expect 7 passed
+  pytest -q                       # expect 8 passed
   uvicorn app.server:app --reload # open http://localhost:8000
 
 2 BROWSER CHECK (15 min). Never opened in a browser yet, so look for:
@@ -75,4 +75,8 @@ Plan: review on Saturday (about 1.5 h). On Monday you only add the key and run t
 - llama-4-maverick removed from the defaults: DO's docs now list it as
   dedicated-only, so serverless calls would fail. Defaults are 3 models.
 - qwen3.8-max price filled in ($2.00 / $6.00).
+Dec 5:
+- stand-in mode now rejects unknown model ids, as the real API does
+  (so the "nope" check above shows an error); 8 tests
+- DESIGN.md roadmap rewritten as prose: what the customer gets in each phase
 ```

@@ -86,6 +86,7 @@ Dec 5:
   agreement %, avg score / time / cost
 - docs/WALKTHROUGH.md + scripts/trace_compare.py; sample I/O docstrings
 - "Start fresh" button clears all runs and votes
+- docs/GETTING-STARTED.md (features + how to use) and docs/SCHEMA.md (tables)
 - DESIGN.md section 3 now one options x criteria table per decision;
   roadmap adds a measurement paragraph (kappa, bootstrap CIs,
   Bradley-Terry, NDCG, interleaving)

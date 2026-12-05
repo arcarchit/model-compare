@@ -5,7 +5,7 @@ A proof of concept for "Model FOMO": a user types one prompt, several models on
 with latency, tokens and cost, a judge score for each, an optional combined answer,
 and a "this one's best" vote that is logged for later use.
 
-Design choices, trade-offs and the roadmap are in [DESIGN.md](DESIGN.md). Review and submit steps are in [REVIEW-CHECKLIST.md](REVIEW-CHECKLIST.md).
+New here? Start with [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md). Design choices, trade-offs and the roadmap are in [DESIGN.md](DESIGN.md), and the database tables are in [docs/SCHEMA.md](docs/SCHEMA.md). Review and submit steps are in [REVIEW-CHECKLIST.md](REVIEW-CHECKLIST.md).
 
 ## Run it
 
@@ -58,7 +58,7 @@ app/server.py      FastAPI: page, /api/compare (SSE), /api/vote, /api/stats
 app/static/        single-page UI, no build step
 eval/              prompt set + offline eval script
 scripts/           trace_compare.py: prints every call of one Compare click
-docs/              WALKTHROUGH.md: one Compare click, end to end
+docs/              GETTING-STARTED, WALKTHROUGH (one click end to end), SCHEMA
 tests/             pytest suite (runs on stand-in models)
 ```
 

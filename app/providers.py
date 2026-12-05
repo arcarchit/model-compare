@@ -48,6 +48,16 @@ class DOInferenceClient:
         return sorted(m.id for m in page.data)
 
     async def stream_chat(self, model, messages, max_tokens):
+        """Call one model with streaming and yield its answer piece by piece.
+
+        Input:  model="qwen3.8-max",
+                messages=[{"role": "system", "content": "You are a helpful assistant..."},
+                          {"role": "user", "content": "Explain precision vs recall."}],
+                max_tokens=800
+        Yields: Delta("Precision"), Delta(" is the share"), ... (one per chunk the server sends),
+                then exactly one Usage(prompt_tokens=21, completion_tokens=180) at the end.
+        Raises: openai.NotFoundError for an unknown model id, openai.APIError on server errors.
+        """
         stream = await self._client.chat.completions.create(
             model=model,
             messages=messages,
@@ -64,6 +74,12 @@ class DOInferenceClient:
         yield usage
 
     async def complete(self, model, messages, max_tokens):
+        """Call one model without streaming; used for the judge and merge calls.
+
+        Input:  model="anthropic-claude-sonnet-5.5", messages=[{"role": "user", "content": "<judge prompt>"}],
+                max_tokens=600
+        Output: ('{"scores": {"A": {"score": 4, "reason": "..."}}}', Usage(prompt_tokens=1240, completion_tokens=90))
+        """
         r = await self._client.chat.completions.create(model=model, messages=messages, max_tokens=max_tokens)
         u = r.usage
         return r.choices[0].message.content or "", Usage(u.prompt_tokens if u else 0, u.completion_tokens if u else 0)
@@ -105,6 +121,13 @@ class MockClient:
         return _STYLES[_seed(model) % 4].format(gist=gist, q=q)
 
     async def stream_chat(self, model, messages, max_tokens):
+        """Stand-in for DOInferenceClient.stream_chat: same inputs, same outputs, no network.
+
+        Input:  model="deepseek-v4.1-flash", messages=[..., {"role": "user", "content": "Explain precision vs recall."}]
+        Yields: Delta("Short "), Delta("answer: "), ... after a fake time-to-first-token delay,
+                then Usage(prompt_tokens=13, completion_tokens=35).
+        Raises: RuntimeError("model not found: nope") for an id it doesn't know, like the real API.
+        """
         if model in self._fail:
             await asyncio.sleep(0.05)
             raise RuntimeError(f"mock failure for {model}")
@@ -123,6 +146,7 @@ class MockClient:
         yield Usage(_rough_tokens(prompt), _rough_tokens(text))
 
     async def complete(self, model, messages, max_tokens):
+        """Stand-in for DOInferenceClient.complete: returns fake judge JSON or a fixed merge text."""
         prompt = messages[-1]["content"]
         await asyncio.sleep(0.2 * self._speed)
         if "### Answer" in prompt and "JSON" in prompt:  # judge call

@@ -57,5 +57,16 @@ app/store.py       SQLite log of runs, results and votes
 app/server.py      FastAPI: page, /api/compare (SSE), /api/vote, /api/stats
 app/static/        single-page UI, no build step
 eval/              prompt set + offline eval script
+scripts/           trace_compare.py: prints every call of one Compare click
+docs/              WALKTHROUGH.md: one Compare click, end to end
 tests/             pytest suite (runs on stand-in models)
+```
+
+## Learn the code
+
+Read docs/WALKTHROUGH.md, which follows one Compare click through every major function with a
+sample input and output for each. To see the same thing for your own prompt, run:
+
+```
+DO_MODEL_ACCESS_KEY= python -m scripts.trace_compare "your prompt here"
 ```

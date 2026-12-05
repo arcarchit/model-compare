@@ -36,6 +36,11 @@
   .merged { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; margin-bottom:12px; white-space:pre-wrap; }
   .merged h3 { margin:0 0 6px; font-size:14px; }
   .vote { margin-top:8px; align-self:flex-start; font-size:13px; padding:4px 10px; }
+  details.stats { margin-top:20px; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 14px; font-size:13px; }
+  details.stats summary { cursor:pointer; font-weight:600; }
+  .stats table { border-collapse:collapse; width:100%; margin-top:8px; }
+  .stats th, .stats td { text-align:left; padding:4px 8px; border-bottom:1px solid var(--line); }
+  .stats th { color:var(--muted); font-weight:500; }
   .vote.chosen { background:var(--good); color:#fff; border-color:var(--good); }
 </style>
 </head>
@@ -59,6 +64,10 @@
   <div class="summary" id="summary"></div>
   <div id="mergedBox"></div>
   <div class="grid" id="grid"></div>
+  <details class="stats" id="statsBox" open>
+    <summary>Your votes so far</summary>
+    <div id="stats">No runs yet.</div>
+  </details>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -83,6 +92,17 @@ async function init(){
   c.defaults.forEach(m => addModelChip(m, true));
   c.available.forEach(m => { const o = document.createElement("option"); o.value = m; $("available").appendChild(o); });
   if (c.error) $("summary").innerHTML = `<div class="err">Could not list models: ${esc(c.error)}</div>`;
+}
+
+async function loadStats(){
+  const st = await (await fetch("/api/stats")).json();
+  if (!st.runs) { $("stats").textContent = "No runs yet."; return; }
+  const agree = st.judge_human_agreement == null ? "–" : Math.round(st.judge_human_agreement * 100) + "%";
+  const rows = Object.entries(st.models).sort((a,b) => (b[1].wins - a[1].wins) || ((b[1].avg_score||0) - (a[1].avg_score||0)))
+    .map(([m,v]) => `<tr><td>${esc(m)}</td><td>${v.wins}</td><td>${v.judge_top}</td><td>${v.avg_score ?? "–"}</td><td>${fmtMs(v.avg_latency_ms)}</td><td>${v.avg_cost_usd == null ? "–" : fmtUsd(v.avg_cost_usd)}</td><td>${v.runs}</td></tr>`).join("");
+  $("stats").innerHTML =
+    `<p>${st.runs} runs, ${st.votes} votes. You picked the judge's top answer in <b>${agree}</b> of voted runs.</p>` +
+    `<table><tr><th>Model</th><th>Your picks</th><th>Judge's top</th><th>Avg score</th><th>Avg time</th><th>Avg cost</th><th>Runs</th></tr>${rows}</table>`;
 }
 
 $("addBtn").onclick = () => { const v = $("addModel").value.trim(); if (v) { addModelChip(v, true); $("addModel").value = ""; } };
@@ -146,13 +166,14 @@ function onEvent(ev){
     $("summary").insertAdjacentHTML("beforeend", `<div class="err">${ev.type.replace("_"," ")}: ${esc(ev.error)}</div>`);
   }
   else if (ev.type === "end") {
-    runId = ev.run_id; window.totalCost = ev.total_cost_usd; summarize();
+    runId = ev.run_id; window.totalCost = ev.total_cost_usd; summarize(); loadStats();
     for (const [m, c] of Object.entries(cards)) {
       if (!results[m] || !results[m].ok) continue;
       const b = document.createElement("button"); b.className = "vote"; b.textContent = "This one's best";
       b.onclick = async () => {
         await fetch("/api/vote", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify({run_id: runId, best_model: m})});
-        document.querySelectorAll(".vote").forEach(x => x.classList.remove("chosen")); b.classList.add("chosen"); b.textContent = "Picked";
+        document.querySelectorAll(".vote").forEach(x => { x.classList.remove("chosen"); x.textContent = "This one's best"; }); b.classList.add("chosen"); b.textContent = "Picked";
+        loadStats();
       };
       c.appendChild(b);
     }
@@ -180,6 +201,7 @@ $("go").onclick = async () => {
   } finally { $("go").disabled = false; }
 };
 init();
+loadStats();
 </script>
 </body>
 </html>

@@ -36,6 +36,12 @@ class Store:
         self.db.executescript(SCHEMA)
 
     def save_run(self, res, judge_model: str | None) -> str:
+        """Write one finished comparison to SQLite and return its new run id.
+
+        Input:  a CompareResult with 3 model results, judge scores and maybe a merged answer
+        Writes: 1 row in `runs`, 1 row per model in `results` (text, timings, tokens, cost, judge score)
+        Output: "97af744ab084"
+        """
         run_id = uuid.uuid4().hex[:12]
         self.db.execute(
             "INSERT INTO runs VALUES (?,?,?,?,?,?,?)",
@@ -52,6 +58,11 @@ class Store:
         return run_id
 
     def vote(self, run_id: str, best_model: str) -> bool:
+        """Record the user's pick for a run; a second vote on the same run replaces the first.
+
+        Input:  run_id="97af744ab084", best_model="qwen3.8-max"
+        Output: True, or False if the run doesn't exist or that model wasn't in it
+        """
         row = self.db.execute("SELECT models FROM runs WHERE run_id=?", (run_id,)).fetchone()
         if not row or best_model not in json.loads(row[0]):
             return False
@@ -60,8 +71,15 @@ class Store:
         return True
 
     def stats(self) -> dict:
-        """Per-model vote wins and judge-vs-human agreement: the first signal a router would learn from."""
-        wins = dict(self.db.execute("SELECT best_model, COUNT(*) FROM votes GROUP BY best_model").fetchall())
+        """Summary of everything logged so far: the first signal a router would learn from.
+
+        Example output after 3 runs and 2 votes:
+            {"runs": 3, "votes": 2,
+             "judge_human_agreement": 0.5,      # in 1 of 2 voted runs you picked the judge's top answer
+             "models": {"qwen3.8-max": {"runs": 3, "wins": 1, "judge_top": 2, "avg_score": 4.3,
+                                        "avg_latency_ms": 2100.0, "avg_cost_usd": 0.0031}, ...}}
+        """
+        runs = self.db.execute("SELECT COUNT(*) FROM runs").fetchone()[0]
         rows = self.db.execute(
             """SELECT v.run_id, v.best_model,
                       (SELECT model FROM results r WHERE r.run_id=v.run_id AND judge_score IS NOT NULL
@@ -70,8 +88,28 @@ class Store:
         ).fetchall()
         judged = [r for r in rows if r[2] is not None]
         agree = sum(1 for r in judged if r[1] == r[2])
+
+        models: dict[str, dict] = {}
+        for m, n, avg_s, avg_l, avg_c in self.db.execute(
+            """SELECT model, COUNT(*), AVG(judge_score), AVG(latency_ms), AVG(cost_usd)
+               FROM results WHERE ok=1 GROUP BY model"""
+        ):
+            models[m] = {"runs": n, "wins": 0, "judge_top": 0,
+                         "avg_score": round(avg_s, 2) if avg_s is not None else None,
+                         "avg_latency_ms": round(avg_l, 1) if avg_l is not None else None,
+                         "avg_cost_usd": avg_c}
+        for m, n in self.db.execute("SELECT best_model, COUNT(*) FROM votes GROUP BY best_model"):
+            models.setdefault(m, {"runs": 0, "wins": 0, "judge_top": 0})["wins"] = n
+        for (m,) in self.db.execute(
+            """SELECT (SELECT model FROM results r WHERE r.run_id=x.run_id AND judge_score IS NOT NULL
+                       ORDER BY judge_score DESC, model ASC LIMIT 1) FROM runs x"""
+        ):
+            if m is not None:
+                models.setdefault(m, {"runs": 0, "wins": 0, "judge_top": 0})["judge_top"] += 1
         return {
+            "runs": runs,
             "votes": len(rows),
-            "wins": wins,
+            "wins": {m: v["wins"] for m, v in models.items() if v["wins"]},
             "judge_human_agreement": (agree / len(judged)) if judged else None,
+            "models": models,
         }

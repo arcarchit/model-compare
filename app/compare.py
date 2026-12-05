@@ -44,6 +44,16 @@ class CompareResult:
 # ---------------------------------------------------------------- fan-out
 
 async def _call_one(client: ModelClient, model: str, prompt: str, s: Settings, q: asyncio.Queue) -> ModelResult:
+    """Stream one model's answer, push each piece onto the shared queue, and time it.
+
+    Input:  model="qwen3.8-max", prompt="Explain precision vs recall."
+    Queue:  {"type": "delta", "model": "qwen3.8-max", "text": "Precision "} for each piece, then
+            {"type": "done", "model": ..., "text": <full answer>, "ttft_ms": 410.2, "latency_ms": 2100.5,
+             "prompt_tokens": 21, "completion_tokens": 180, "cost_usd": 0.00112}
+            or {"type": "error", "model": ..., "error": "timed out after 45s", "text": <partial text>}
+    Output: ModelResult(model="qwen3.8-max", text=<full answer>, ok=True, ttft_ms=410.2, ...)
+    Never raises: a failure becomes an "error" event so the other models carry on.
+    """
     r = ModelResult(model=model)
     t0 = time.perf_counter()
     try:
@@ -109,7 +119,15 @@ def _parse_json(text: str) -> dict:
 
 async def judge(client: ModelClient, prompt: str, answers: dict[str, str], s: Settings, seed: int | None = None) -> tuple[dict, float]:
     """Pointwise rubric scores. Answers are shuffled and anonymised (A, B, ...)
-    to reduce position bias and brand bias. Returns ({model: {score, reason}}, cost)."""
+    to reduce position bias and brand bias.
+
+    Input:  prompt="Explain precision vs recall.",
+            answers={"openai-gpt-oss-120b": "<answer>", "deepseek-v4.1-flash": "<answer>", "qwen3.8-max": "<answer>"}
+    Judge sees:   ### Answer A <qwen's text>  ### Answer B <gpt-oss's text> ... (no model names, random order)
+    Judge replies: {"scores": {"A": {"score": 4, "reason": "..."}, "B": {"score": 2, "reason": "..."}, ...}}
+    Output: ({"qwen3.8-max": {"score": 4.0, "reason": "..."}, "openai-gpt-oss-120b": {"score": 2.0, ...}, ...},
+             0.0011)   # labels mapped back to model names; second value is the judge call's cost in USD
+    """
     models = list(answers)
     random.Random(seed).shuffle(models)
     labels = {chr(ord("A") + i): m for i, m in enumerate(models)}
@@ -140,6 +158,11 @@ Do not invent facts that none of the answers support.
 
 
 async def merge(client: ModelClient, prompt: str, answers: dict[str, str], s: Settings) -> tuple[str, float]:
+    """Ask the merge model for one combined answer plus where the models disagree.
+
+    Input:  prompt, answers={"openai-gpt-oss-120b": "<answer>", "qwen3.8-max": "<answer>", ...}
+    Output: ("Precision is ... Recall is ...\n\nWhere the models differ\n- qwen3.8-max adds ...", 0.0021)
+    """
     block = "\n\n".join(f"### {m}\n{a}" for m, a in answers.items())
     msg = [{"role": "user", "content": MERGE_TEMPLATE.format(prompt=prompt, answers=block)}]
     text, usage = await client.complete(s.merge_model, msg, s.max_tokens)
@@ -157,6 +180,18 @@ async def run_compare(
     do_merge: bool = False,
     result: CompareResult | None = None,
 ) -> AsyncIterator[dict]:
+    """The whole pipeline for one Compare click, as a stream of events.
+
+    Input:  prompt="Explain precision vs recall.", models=["openai-gpt-oss-120b", "deepseek-v4.1-flash", "qwen3.8-max"],
+            do_judge=True, do_merge=True
+    Yields, in this order:
+      {"type": "start", "models": [...], "judge_model": "anthropic-claude-sonnet-5.5"}
+      many {"type": "delta", "model": ..., "text": ...}   # all models at once, interleaved
+      one  {"type": "done" | "error", "model": ...} per model, whichever finishes first comes first
+      {"type": "judge", "scores": {model: {"score", "reason"}}, "ranking": [best, ..., worst], "cost_usd": ...}
+      {"type": "merge", "text": ..., "cost_usd": ...}     # only if do_merge
+    Side effect: fills `result` (a CompareResult) so the caller can save it afterwards.
+    """
     res = result if result is not None else CompareResult(prompt=prompt)
     q: asyncio.Queue = asyncio.Queue()
     yield {"type": "start", "models": models, "judge_model": s.judge_model if do_judge else None}

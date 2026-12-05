@@ -52,6 +52,11 @@ def index():
 
 @app.get("/api/config")
 async def config():
+    """Called once when the page loads.
+
+    Output: {"mock": true, "defaults": ["openai-gpt-oss-120b", ...], "available": [...all ids...],
+             "judge_model": "anthropic-claude-sonnet-5.5", "merge_model": "...", "error": null}
+    """
     try:
         available = await client.list_models()
     except Exception as e:  # key missing/expired: still let the page load
@@ -70,6 +75,17 @@ async def config():
 
 @app.post("/api/compare")
 async def compare(body: CompareIn):
+    """Called when you click Compare. Streams run_compare's events to the browser as
+    Server-Sent Events, saves the run, then sends a final "end" event.
+
+    Request: {"prompt": "Explain precision vs recall.", "models": ["openai-gpt-oss-120b", "qwen3.8-max"],
+              "judge": true, "merge": false}
+    Response (a stream of lines):
+      data: {"type": "start", ...}
+      data: {"type": "delta", "model": "qwen3.8-max", "text": "Precision "}
+      ...
+      data: {"type": "end", "run_id": "97af744ab084", "total_cost_usd": 0.0026}
+    """
     models = list(dict.fromkeys(body.models))  # de-dupe, keep order
 
     async def events():
@@ -85,6 +101,11 @@ async def compare(body: CompareIn):
 
 @app.post("/api/vote")
 def vote(body: VoteIn):
+    """Called when you click "This one's best".
+
+    Request: {"run_id": "97af744ab084", "best_model": "qwen3.8-max"}
+    Output:  {"ok": true}, or HTTP 404 for an unknown run or a model that wasn't in it
+    """
     if not store.vote(body.run_id, body.best_model):
         raise HTTPException(404, "unknown run or model")
     return {"ok": True}
@@ -92,4 +113,6 @@ def vote(body: VoteIn):
 
 @app.get("/api/stats")
 def stats():
+    """Feeds the "Your votes so far" panel; see Store.stats for the shape.
+    """
     return store.stats()

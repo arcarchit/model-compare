@@ -89,3 +89,7 @@ def test_store_vote_and_agreement():
     assert not st.vote(run_id, "not-a-model")
     stats = st.stats()
     assert stats["votes"] == 1 and stats["judge_human_agreement"] == 1.0
+    per = stats["models"]
+    assert set(per) == set(MODELS)
+    assert per[top]["wins"] == 1 and per[top]["judge_top"] == 1
+    assert all(per[m]["runs"] == 1 and per[m]["avg_latency_ms"] > 0 for m in MODELS)

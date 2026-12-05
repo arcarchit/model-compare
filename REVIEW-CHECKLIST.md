@@ -21,7 +21,8 @@ Plan: review on Saturday (about 1.5 h). On Monday you only add the key and run t
   [ ] scores (★ n/5) and a reason appear; the top card gets a green border
   [ ] summary strip shows top judged, fastest, cheapest and the run cost
   [ ] tick "Combined answer" and rerun: the merged box appears above the cards
-  [ ] "This one's best" turns green; http://localhost:8000/api/stats shows votes: 1
+  [ ] "This one's best" turns green; the "Your votes so far" panel updates
+      (picks, judge's top, agreement %)
   [ ] add a fake model id, e.g. "nope": its card shows an error, the others still finish
   [ ] narrow window: cards stack into one column
   Anything off -> note it; it's a one-file fix in app/static/index.html
@@ -32,6 +33,8 @@ Plan: review on Saturday (about 1.5 h). On Monday you only add the key and run t
       Know them cold: judge != candidate, shuffled labels, pointwise vs pairwise,
       merge off by default, own fan-out vs DO's Inference Router
   [ ] DESIGN.md section 6 roadmap: add one line from your own ranking/routing work
+  [ ] docs/WALKTHROUGH.md: one Compare click, function by function
+  [ ] python -m scripts.trace_compare "your prompt": same, live
   [ ] skim app/compare.py (the core, ~180 lines). It's what they'll probe
 
 4 DECIDE (5 min)
@@ -79,4 +82,7 @@ Dec 5:
 - stand-in mode now rejects unknown model ids, as the real API does
   (so the "nope" check above shows an error); 8 tests
 - DESIGN.md roadmap rewritten as prose: what the customer gets in each phase
+- stats panel on the page: your picks per model, judge's top per model,
+  agreement %, avg score / time / cost
+- docs/WALKTHROUGH.md + scripts/trace_compare.py; sample I/O docstrings
 ```

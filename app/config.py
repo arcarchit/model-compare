@@ -76,6 +76,11 @@ class Settings:
 
 
 def cost_usd(model: str, prompt_tokens: int, completion_tokens: int) -> float | None:
+    """Price one call from the PRICES table (USD per 1M tokens).
+
+    Example: cost_usd("qwen3.8-max", 21, 180) -> (21*2.00 + 180*6.00) / 1e6 = 0.001122
+    Returns None for a model missing from PRICES, which the page shows as "price n/a".
+    """
     p = PRICES.get(model)
     if p is None:
         return None
